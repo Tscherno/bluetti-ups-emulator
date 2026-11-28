@@ -16,6 +16,10 @@ no Bluetooth, no cloud login. The emulator speaks the protocols NAS systems alre
 
 Each power station gets its own ports, so one container can serve several UPS units to several NAS systems.
 
+![Status page](docs/images/status-page.png)
+
+*Built-in status page (demo data): one unit on mains, one on battery with a settings warning.*
+
 ## How it works
 
 BLUETTI Wi-Fi models keep a permanent, **unencrypted MQTT connection** to `iotde.bluettipower.com:18760` and push

@@ -10,6 +10,10 @@ Macht BLUETTI-Powerstations (Elite 30 V2, Elite 100 V2, …) für NAS-Systeme al
 
 Komplett lokal, ohne Bluetooth, ohne Cloud-Login. Pro Gerät gibt es eigene Ports.
 
+![Statusseite](docs/images/status-page.png)
+
+*Eingebaute Statusseite (Demodaten): eine Box am Netz, eine im Akkubetrieb mit Einstellungswarnung.*
+
 ## So funktioniert es
 
 Die Boxen bauen von sich aus eine dauerhafte, **unverschlüsselte MQTT-Verbindung** zu
