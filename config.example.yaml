@@ -1,0 +1,62 @@
+# bluetti-ups-emulator configuration
+# Copy to config.yaml and adjust. Everything except `devices` is optional.
+
+broker:
+  listen: 0.0.0.0:18760            # devices connect here (DNS override of iotde.bluettipower.com)
+  mode: proxy                      # proxy = relay to Bluetti cloud (app keeps working) | local = no cloud
+  upstream: iotde.bluettipower.com:18760
+  upstream_fallback_ips: [47.254.169.86]
+  dns_servers: [1.1.1.1, 8.8.8.8]  # used to find the REAL cloud IP (bypasses your DNS override)
+  fallback_to_local: true          # cloud/internet down -> keep the session alive locally, data keeps flowing
+  cloud_retry_seconds: 300
+  reconnect_only_when_online: true # never interrupt the data stream to go back to the cloud while on battery
+  passthrough_ports: []            # e.g. [443] if you also redirect a hostname used for HTTPS (normally not needed)
+
+defaults:
+  low_battery_percent: 20          # LB / LOWBATT when on battery and charge <= this ...
+  low_runtime_minutes: 5           # ... or estimated runtime <= this
+  stale_seconds: 180               # no report for this long -> data counts as missing, see stale_mode
+  online_min_voltage: 100          # grid voltage below this = on battery
+  runtime_source: calculated       # calculated (capacity * SOC / load) | device (register 104, unverified)
+  nominal_voltage: 230
+  load_includes_dc: true           # count DC outputs in load / runtime
+  use_events: true                 # instant grid_sw events (~1 s) instead of waiting for the 30 s report
+  settings_check: true             # warn (log, status page, NUT ups.alarm) if AC output is off or AC-ECO is on
+  stale_mode: hold                 # no data: hold last state, on battery extrapolate charge (strict = shut down)
+  hold_max_minutes: 0              # 0 = no limit
+
+nut:
+  require_auth: false              # true -> LOGIN/PRIMARY need one of the users below
+  users:
+    monuser: secret                # Synology default
+
+http:
+  listen: 0.0.0.0:8080             # status page + /api/status (raw registers)
+
+state_file: /data/state.json        # last UPS state survives container restarts
+capture_file: /data/capture.jsonl  # every MQTT payload as hex, for protocol analysis (remove when done)
+log_level: INFO
+hostname: bluetti-ups
+
+devices:
+  - name: el30v2
+    ip: 192.168.1.50               # match by source IP and/or `serial:` (serial shows up on the status page)
+    model: EL30V2
+    nut: {port: 3493, ups_name: ups}   # Synology/UGREEN expect the name "ups"
+    apcupsd: {port: 3551}              # Unraid: UPS cable "Ether", type "Net", device "<host>:3551"
+    snmp: {port: 161, community: public}   # optional: SNMP v1/v2c, UPS-MIB (RFC 1628), UDP
+
+  - name: el100v2
+    ip: 192.168.1.51
+    model: EL100V2
+    nut: {port: 3494, ups_name: ups}
+    apcupsd: {port: 3552}
+    snmp: {port: 1161, community: public}
+
+  # - name: elite200v2
+  #   serial: "..."
+  #   model: EL200V2
+  #   nut: {port: 3495, ups_name: ups}
+  #   apcupsd: {port: 3553}
+  #   capacity_wh: 2073.6
+  #   nominal_w: 2600
