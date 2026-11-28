@@ -49,8 +49,8 @@ The status page in the sidebar shows when they are connected.
 ## Things to know
 
 - **Restarts:** while the add-on or the host restarts (Home Assistant OS updates reboot the host), the NAS can not
-  reach its UPS server. apcupsd and NUT shut down if this happens while they run on battery; UGREEN UGOS may even
-  shut down on mains power. Don't update Home Assistant during a power outage.
+  reach its UPS server. apcupsd and NUT shut down if this happens while they run on battery (on mains
+  power nothing happens). Don't update Home Assistant during a power outage.
 - The Home Assistant host, router, switch and access point must be powered by a UPS as well.
 - The add-on resolves the real cloud address via 1.1.1.1 / 8.8.8.8. If you block outgoing DNS for the whole
   network, the add-on falls back to local mode (data keeps flowing, the BLUETTI app goes offline).

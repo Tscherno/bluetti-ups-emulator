@@ -49,7 +49,7 @@ und lässt sich nicht abfragen, nur abhören bzw. umleiten. WLAN-Latenz schwankt
 ## NAS-Clients (beobachtet)
 
 - **UGREEN UGOS** „Network UPS slave": Port 3493, USV-Name `ups0`, Benutzer `nut`, versucht zuerst `STARTTLS`, fragt ca. alle 5 s ab.
-  Fällt der NUT-Server weg, hat sich das UGREEN im Test sofort heruntergefahren bzw. war nicht mehr erreichbar (Wartezeit ignoriert).
+  Fällt der NUT-Server im Netzbetrieb weg, passiert nichts (ein vermuteter Shutdown im Test war ein manuelles Ausschalten).
 - **UGREEN UGOS** „SNMP": UPS-MIB (RFC 1628), v1-Probe auf sysObjectID, danach v2c-GETs auf upsBattery/upsInput/upsOutput/upsConfig.
 - **Unraid apcupsd** (Net-Modus): fährt nach ~5 fehlgeschlagenen Abfragen hart herunter, wenn der NIS-Master auf Akku weg ist (fest im Code).
 

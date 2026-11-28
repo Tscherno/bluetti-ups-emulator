@@ -146,8 +146,8 @@ Defaults per model: EL30V2 288 Wh / 600 W, EL100V2 1024 Wh / 1800 W, EL200V2 207
 ## Things to know
 
 - **Keep the container running.** If the NUT/apcupsd server disappears while the NAS is on battery, apcupsd and
-  NUT `upsmon` shut down by design. UGOS (UGREEN) shut down immediately in a test when the NUT server went away,
-  even on mains power. Don't update the container during a power outage.
+  NUT `upsmon` shut down by design. On mains power nothing happens. Don't update the container during a power
+  outage.
 - The Home Assistant NUT integration polls every 60 s, so automations there react with up to 1 min delay.
 - Debugging: `GET /api/status` returns all raw registers; `capture_file` writes every MQTT payload as JSONL.
 

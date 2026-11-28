@@ -123,9 +123,6 @@ Abweichende Werte lassen sich pro Gerät mit `capacity_wh` / `nominal_w` setzen.
 wahrscheinlich dieselbe Belegung, das muss aber ein Mitschnitt bestätigen. Dafür schreibt `capture_file` jede
 Nachricht als Hex in eine JSONL-Datei, `/api/status` zeigt die Roh-Register.
 
-**UGREEN-Hinweis:** UGOS hat sich im Test sofort heruntergefahren, als der NUT-Server (der Container) weg war –
-unabhängig von der eingestellten Wartezeit. Den Container also nie für längere Zeit stoppen.
-
 ## Haftungsausschluss
 
 Kein offizielles BLUETTI-Projekt, keine Verbindung zu BLUETTI/PowerOak. Nutzung auf eigenes Risiko. Die DNS-Umleitung

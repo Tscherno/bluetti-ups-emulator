@@ -1,5 +1,5 @@
 name: BLUETTI UPS Emulator
-version: "0.2.0"
+version: "0.2.1"
 slug: bluetti_ups
 description: Use BLUETTI power stations as network UPS (NUT, apcupsd, SNMP) for your NAS
 url: https://github.com/Tscherno/bluetti-ups-emulator
@@ -15,7 +15,7 @@ ingress_port: 8099
 panel_icon: mdi:battery-charging-high
 panel_title: BLUETTI UPS
 backup: hot
-watchdog: tcp://[HOST]:[PORT:18760]
+watchdog: http://[HOST]:[PORT:8099]/api/status
 map:
   - addon_config:rw
 ports:
