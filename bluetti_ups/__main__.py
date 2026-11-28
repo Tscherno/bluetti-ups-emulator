@@ -56,11 +56,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Expose BLUETTI power stations as network UPS (NUT / apcupsd)")
     ap.add_argument("-c", "--config", default=os.environ.get("BLUETTI_UPS_CONFIG", "config.yaml"))
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--ha-addon", action="store_true",
+                    help="Home Assistant add-on: read /config/config.yaml if present, else /data/options.json")
     args = ap.parse_args()
-    cfg = config.load(args.config)
+    if args.ha_addon:
+        cfg, source = config.load_ha_addon()
+    else:
+        cfg, source = config.load(args.config), args.config
     logging.basicConfig(level=logging.DEBUG if args.verbose else getattr(logging, cfg.log_level, logging.INFO),
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
-    log.info("bluetti-ups-emulator %s starting", __version__)
+    log.info("bluetti-ups-emulator %s starting (config: %s)", __version__, source)
     try:
         asyncio.run(run(cfg))
     except KeyboardInterrupt:

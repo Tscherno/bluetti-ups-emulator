@@ -1,0 +1,29 @@
+configuration:
+  mode:
+    name: Mode
+    description: "proxy: relay everything to the BLUETTI cloud (app keeps working). local: no cloud connection."
+  log_level:
+    name: Log level
+  low_battery_percent:
+    name: Low battery (%)
+    description: On battery, report LOW BATTERY at or below this charge.
+  low_runtime_minutes:
+    name: Low runtime (min)
+    description: On battery, report LOW BATTERY at or below this estimated runtime.
+  stale_mode:
+    name: When the device stops reporting
+    description: "hold: keep the last state and extrapolate the charge on battery. strict: report LOW BATTERY at once on battery."
+  settings_check:
+    name: Settings check
+    description: Warn when the AC output is off or AC ECO is enabled.
+  snmp_community:
+    name: SNMP community
+  capture:
+    name: Capture raw MQTT payloads
+    description: Writes every payload to /data/capture.jsonl (for protocol analysis, ~2 MB/h).
+  hostname:
+    name: Hostname
+    description: Reported to NUT/apcupsd clients.
+  devices:
+    name: Devices
+    description: "One entry per power station: name, ip or serial, model and the ports to expose (nut_port, apcupsd_port, snmp_port)."

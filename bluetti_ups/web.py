@@ -81,7 +81,7 @@ small{{color:#666}}</style></head><body>
 <h1>Bluetti UPS emulator <small>v{__version__}</small></h1>
 <table><tr><th>Device</th><th>Status</th><th>Charge</th><th>Runtime</th><th>Load</th><th>Grid</th>
 <th>Connected</th><th>Reports</th><th>Exposed as</th></tr>{''.join(rows) or '<tr><td colspan=9>no devices yet</td></tr>'}</table>
-<p><a href="/api/status">JSON incl. raw registers</a></p></body></html>"""
+<p><a href="api/status">JSON incl. raw registers</a></p></body></html>"""
 
 
 class WebServer:
@@ -99,7 +99,7 @@ class WebServer:
             while (await asyncio.wait_for(reader.readline(), 10)) not in (b"\r\n", b"\n", b""):
                 pass
             parts = req.decode("latin-1").split()
-            path = parts[1] if len(parts) > 1 else "/"
+            path = (parts[1] if len(parts) > 1 else "/").split("?", 1)[0]
             if path.startswith("/api/status"):
                 body, ctype, code = json.dumps(status_json(self.hub), indent=1).encode(), "application/json", "200 OK"
             elif path == "/":

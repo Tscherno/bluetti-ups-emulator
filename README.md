@@ -55,7 +55,18 @@ Highlights:
 
 ## Setup
 
-### 1. Run the container
+### 1. Run it – Home Assistant add-on or Docker
+
+**Home Assistant OS / Supervised:**
+
+[![Add repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FTscherno%2Fbluetti-ups-emulator)
+
+or *Settings → Add-ons → Add-on Store → ⋮ → Repositories* → `https://github.com/Tscherno/bluetti-ups-emulator`.
+Install *BLUETTI UPS Emulator*, add your devices in the configuration tab and start it. The status page appears
+in the sidebar. Details: [addon/DOCS.md](addon/DOCS.md). Use the IP of the Home Assistant host as "Docker host"
+in the following steps.
+
+**Docker:**
 
 ```bash
 git clone https://github.com/Tscherno/bluetti-ups-emulator.git

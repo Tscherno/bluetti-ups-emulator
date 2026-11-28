@@ -38,7 +38,18 @@ Bluetti ──MQTT:18760──► bluetti-ups ──unverändert──► Bluett
 
 ## Einrichtung
 
-### 1. Container starten
+### 1. Starten: Home-Assistant-Add-on oder Docker
+
+**Home Assistant OS / Supervised:**
+
+[![Repository zu Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FTscherno%2Fbluetti-ups-emulator)
+
+oder *Einstellungen → Add-ons → Add-on Store → ⋮ → Repositories* → `https://github.com/Tscherno/bluetti-ups-emulator`.
+*BLUETTI UPS Emulator* installieren, Geräte im Reiter Konfiguration eintragen und starten. Die Statusseite
+erscheint in der Seitenleiste. Details: [addon/DOCS.md](addon/DOCS.md). In den folgenden Schritten ist der
+„Docker-Host" dann der Home-Assistant-Host.
+
+**Docker:**
 
 ```bash
 cp config.example.yaml config.yaml   # Geräte/Ports anpassen

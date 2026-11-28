@@ -1,0 +1,57 @@
+name: BLUETTI UPS Emulator
+version: "0.2.0"
+slug: bluetti_ups
+description: Use BLUETTI power stations as network UPS (NUT, apcupsd, SNMP) for your NAS
+url: https://github.com/Tscherno/bluetti-ups-emulator
+arch:
+  - amd64
+  - aarch64
+startup: services
+boot: auto
+init: true
+host_network: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:battery-charging-high
+panel_title: BLUETTI UPS
+backup: hot
+watchdog: tcp://[HOST]:[PORT:18760]
+map:
+  - addon_config:rw
+ports:
+  18760/tcp: 18760
+  8099/tcp: 8099
+ports_description:
+  18760/tcp: MQTT from the BLUETTI devices (host network, fixed)
+  8099/tcp: Status page (host network, fixed; also via the sidebar)
+options:
+  mode: proxy
+  log_level: INFO
+  low_battery_percent: 20
+  low_runtime_minutes: 5
+  stale_mode: hold
+  settings_check: true
+  snmp_community: public
+  capture: false
+  devices: []
+schema:
+  mode: list(proxy|local)
+  log_level: list(DEBUG|INFO|WARNING|ERROR)
+  low_battery_percent: int(1,95)
+  low_runtime_minutes: int(0,120)
+  stale_mode: list(hold|strict)
+  settings_check: bool
+  snmp_community: str
+  capture: bool
+  hostname: str?
+  devices:
+    - name: match(^[A-Za-z0-9_-]+$)
+      ip: str?
+      serial: str?
+      model: list(EL30V2|EL100V2|EL200V2)?
+      nut_port: port?
+      nut_ups_name: str?
+      apcupsd_port: port?
+      snmp_port: port?
+      capacity_wh: float?
+      nominal_w: float?

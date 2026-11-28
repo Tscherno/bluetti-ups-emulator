@@ -221,3 +221,49 @@ def from_dict(raw: dict) -> Config:
             taken.add(dev.nut.ups_name)
         cfg.devices.append(dev)
     return cfg
+
+
+# --------------------------------------------------------------------------- Home Assistant add-on
+_HA_DEFAULT_KEYS = ("low_battery_percent", "low_runtime_minutes", "stale_seconds", "stale_mode", "settings_check",
+                    "online_min_voltage", "use_events")
+
+
+def ha_options_to_raw(opts: dict) -> dict:
+    """Translate the flat add-on options (/data/options.json) into the YAML structure."""
+    raw: dict = {
+        "broker": {"mode": opts.get("mode", "proxy")},
+        "defaults": {k: opts[k] for k in _HA_DEFAULT_KEYS if opts.get(k) is not None},
+        "http": {"listen": f"0.0.0.0:{opts.get('http_port') or 8099}"},
+        "state_file": "/data/state.json",
+        "log_level": opts.get("log_level", "INFO"),
+        "hostname": opts.get("hostname") or "homeassistant",
+        "devices": [],
+    }
+    if opts.get("capture"):
+        raw["capture_file"] = "/data/capture.jsonl"
+    community = opts.get("snmp_community") or "public"
+    for d in opts.get("devices") or []:
+        dev = {k: d[k] for k in ("name", "ip", "serial", "model", "capacity_wh", "nominal_w") if d.get(k) not in (None, "")}
+        if d.get("nut_port"):
+            dev["nut"] = {"port": d["nut_port"], "ups_name": d.get("nut_ups_name") or "ups"}
+        if d.get("apcupsd_port"):
+            dev["apcupsd"] = {"port": d["apcupsd_port"]}
+        if d.get("snmp_port"):
+            dev["snmp"] = {"port": d["snmp_port"], "community": community}
+        raw["devices"].append(dev)
+    return raw
+
+
+def load_ha_addon(options_path: str = "/data/options.json", yaml_path: str = "/config/config.yaml") -> tuple[Config, str]:
+    """Add-on mode: a config.yaml in the add-on config folder wins over the UI options."""
+    if os.path.exists(yaml_path):
+        cfg = load(yaml_path)
+        source = yaml_path
+    else:
+        import json
+        with open(options_path, encoding="utf-8") as fh:
+            cfg = from_dict(ha_options_to_raw(json.load(fh)))
+        source = options_path
+    if not cfg.state_file:
+        cfg.state_file = "/data/state.json"
+    return cfg, source
