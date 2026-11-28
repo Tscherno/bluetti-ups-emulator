@@ -55,7 +55,7 @@ class UpsSnapshot:
     def alarm_text(self) -> str | None:
         parts = list(self.warnings)
         if self.estimated:
-            parts.append(f"Keine Daten von der Box seit {int(self.age_s or 0)} s – Werte geschätzt")
+            parts.append(f"No data from device for {int(self.age_s or 0)} s - values estimated")
         return "; ".join(parts) or None
 
     @property

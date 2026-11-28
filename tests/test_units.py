@@ -255,12 +255,12 @@ class SettingsCheckTests(unittest.TestCase):
         e = feed(hub, el30_registers() + [encode_report(2011, [0, 1, 0, 0, 4, 5, 1, 2, 30])])
         s = hub.snapshot(e)
         self.assertEqual(len(s.warnings), 2)
-        self.assertIn("AC-Ausgang ist AUS", s.warnings[0])
-        self.assertIn("nach 2 h unter 30 W", s.warnings[1])
+        self.assertIn("AC output is OFF", s.warnings[0])
+        self.assertIn("after 2 h below 30 W", s.warnings[1])
         self.assertEqual(e.warnings, s.warnings)          # hub remembered (and logged) them
         srv = NutServer(hub, "127.0.0.1", 0, hub.entries)
         reply = srv.handle("GET VAR ups ups.alarm", {"user": None, "password": None, "login": None})[0]
-        self.assertTrue(reply.startswith('VAR ups ups.alarm "AC-Ausgang ist AUS - angeschlossene Geraete'))
+        self.assertTrue(reply.startswith('VAR ups ups.alarm "AC output is OFF - connected devices'))
         self.assertIn('ups.status "OL"', srv.handle("GET VAR ups ups.status", {"user": None, "password": None,
                                                                                 "login": None})[0])
 

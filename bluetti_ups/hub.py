@@ -112,10 +112,10 @@ class Hub:
             if not snap.stale and snap.warnings != entry.warnings:
                 for w in snap.warnings:
                     if w not in entry.warnings:
-                        log.warning("%s: Einstellung prüfen: %s", self.label(entry), w)
+                        log.warning("%s: check settings: %s", self.label(entry), w)
                 for w in entry.warnings:
                     if w not in snap.warnings:
-                        log.info("%s: behoben: %s", self.label(entry), w)
+                        log.info("%s: resolved: %s", self.label(entry), w)
                 entry.warnings = list(snap.warnings)
         return entry
 
