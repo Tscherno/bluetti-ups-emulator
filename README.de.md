@@ -52,7 +52,7 @@ erscheint in der Seitenleiste. Details: [addon/DOCS.md](addon/DOCS.md). In den f
 **Docker:**
 
 ```bash
-cp config.example.yaml config.yaml   # Geräte/Ports anpassen
+cp config-example.yaml config.yaml   # Geräte/Ports anpassen
 docker compose up -d --build
 ```
 

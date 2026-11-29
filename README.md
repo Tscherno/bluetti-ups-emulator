@@ -71,7 +71,7 @@ in the following steps.
 ```bash
 git clone https://github.com/Tscherno/bluetti-ups-emulator.git
 cd bluetti-ups-emulator
-cp config.example.yaml config.yaml   # adjust devices and ports
+cp config-example.yaml config.yaml   # adjust devices and ports
 docker compose up -d --build
 ```
 
@@ -112,7 +112,7 @@ Synology and UGREEN can only use port 3493, so put the device that powers them o
 
 ## Configuration
 
-See [config.example.yaml](config.example.yaml) – every option is commented. Minimal example:
+See [config-example.yaml](config-example.yaml) – every option is commented. Minimal example:
 
 ```yaml
 devices:

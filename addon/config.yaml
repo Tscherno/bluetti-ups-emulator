@@ -1,5 +1,5 @@
 name: BLUETTI UPS Emulator
-version: "0.2.2"
+version: "0.2.3"
 slug: bluetti_ups
 description: Use BLUETTI power stations as network UPS (NUT, apcupsd, SNMP) for your NAS
 url: https://github.com/Tscherno/bluetti-ups-emulator

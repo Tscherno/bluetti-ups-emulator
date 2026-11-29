@@ -32,3 +32,10 @@ jobs:
       - uses: frenck/action-addon-linter@v2
         with:
           path: "./addon"
+
+  addon-dockerfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Parse/lint the add-on Dockerfile (the image itself is built from the release tag)
+        run: docker build --check addon
