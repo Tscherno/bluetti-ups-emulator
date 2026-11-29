@@ -12,4 +12,5 @@ RUN mkdir -p /tmp/src /app \
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1
+HEALTHCHECK --interval=60s --timeout=5s --start-period=20s --retries=3 \n    CMD wget -q -O /dev/null http://127.0.0.1:8099/api/status || exit 1
 CMD ["python", "-m", "bluetti_ups", "--ha-addon"]
