@@ -155,6 +155,9 @@ def build_snapshot(cfg: Config, dev: DeviceConfig, state: DeviceState | None, tr
     snap.ac_out_w = _f(reg(prof.ac_out_w))
     snap.dc_out_w = _f(reg(prof.dc_out_w))
     snap.grid_in_w = _f(reg(prof.grid_in_w))
+    if snap.grid_in_w is not None and prof.grid_in_signed:
+        raw = int(snap.grid_in_w)  # FP: int16, inverted (0xfef2 = -270 -> +270 W in)
+        snap.grid_in_w = -float(raw - 65536 if raw > 32767 else raw)
     snap.pv_in_w = _f(reg(prof.pv_in_w))
     v = reg(prof.grid_voltage)
     snap.input_voltage = v / 10.0 if v is not None else None
@@ -162,7 +165,7 @@ def build_snapshot(cfg: Config, dev: DeviceConfig, state: DeviceState | None, tr
     snap.ac_output_on = bool(ac_on) if ac_on is not None else None
 
     bv, ba = reg(prof.battery_v), reg(prof.battery_a)
-    snap.battery_voltage = bv / 100.0 if bv else None
+    snap.battery_voltage = bv / prof.battery_v_div if bv else None
     snap.battery_current = ba / 10.0 if ba is not None else None
 
     # --- line state: voltage is authoritative, grid power is the fallback; a newer grid_sw event

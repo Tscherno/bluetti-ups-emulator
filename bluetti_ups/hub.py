@@ -7,7 +7,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
-from .bluetti import (DecodeError, DeviceState, decode_event, decode_read_response, decode_report,
+from .bluetti import (ADDR_BYTES, DecodeError, DeviceState, decode_event, decode_read_response, decode_report,
                       parse_topic)
 from .config import Config, DeviceConfig
 from .ups import UpsSnapshot, UpsTracker, build_snapshot
@@ -120,17 +120,24 @@ class Hub:
         return entry
 
     def _decode(self, entry: Entry, topic: str, payload: bytes) -> None:
-        kind = payload[11] if len(payload) > 11 and payload[10] == 0x01 else None
+        # modbus address byte varies by model/sub-unit (Elite 0x01, FP 0x00/0x29); events use 0x01
+        kind = payload[11] if len(payload) > 11 and payload[10] in ADDR_BYTES else None
         try:
             if kind == 0x49:
                 fields = decode_event(payload)
                 old = entry.state.event("grid_sw")
                 entry.state.apply_event(fields)
-                if "grid_sw" in fields and (old is None or old[0] != fields["grid_sw"]) and entry.config:
+                if ("grid_sw" in fields and (old is None or old[0] != fields["grid_sw"]) and entry.config
+                        and self.cfg.setting(entry.config, "use_events")):
                     log.warning("%s: event grid_sw=%s (%s)", self.label(entry), fields["grid_sw"],
                                 "grid lost" if fields["grid_sw"] == "0" else "grid present")
                 return
             if kind == 0x03:
+                if payload[10] == 0x00:
+                    # FP-style read response: the start register is not echoed, so the block cannot be
+                    # placed safely; the periodic write blocks (function 0x10) carry the same registers.
+                    entry.state.polls += 1
+                    return
                 entry.state.apply(decode_read_response(payload), poll=True)
                 return
             block = decode_report(payload)

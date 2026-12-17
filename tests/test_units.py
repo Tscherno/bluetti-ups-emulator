@@ -4,8 +4,8 @@ import unittest
 
 from bluetti_ups import config, mqtt
 from bluetti_ups.apcnis import ApcNisServer, status_lines
-from bluetti_ups.bluetti import (DecodeError, decode_ascii_swapped, decode_event, decode_read_response, decode_report,
-                                 encode_event, encode_read_response, encode_report)
+from bluetti_ups.bluetti import (DecodeError, crc16_modbus, decode_ascii_swapped, decode_event, decode_read_response,
+                                 decode_report, encode_event, encode_read_response, encode_report)
 from bluetti_ups.hub import Hub
 from bluetti_ups.nut import NutServer
 
@@ -342,6 +342,96 @@ class ApcTests(unittest.TestCase):
             pos += n
         self.assertIn("STATUS   : COMMLOST\n", lines)
         self.assertTrue(any(x.startswith("STATFLAG : 0x05000100") for x in lines))
+
+
+class FpCaptureTests(unittest.TestCase):
+    """Payloads exactly as captured from the Bluetti FP (serial 2621131505728) on 2026-12-17.
+
+    FP framing differs from Elite V2: modbus address byte is 0x00 instead of 0x01, AC input power
+    (reg 146) is an inverted int16, battery voltage (reg 100) is 0.1 V per count, and read responses
+    do not echo the start register.
+    """
+
+    FP_TOPIC = "PUB/FP/2621131505728"
+    # write-multiple block 100..211: soc 85, model "FP", ac_out 270 W, ac_in -270 W, batt 20.0 V
+    FP_W100 = ("01f8016e00020cb20000001000640070e000c800010055000027a227a200000001000100005046000000000000000000"
+               "00c040479c02620000000100010001068a00020000000000000000000000000000000000000000000000000000000000"
+               "0000000000010e000000000000fef2ffff000a000000000000212d00000000000021be00000000000000000002000000"
+               "000000000000000000000000781770002000000000000000000000000000000000000000000000000000000000000000"
+               "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+               "006d5e")
+    # spontaneous event, grid_sw=0 even though the unit sits on mains (FP semantics unknown)
+    FP_EVENT = ("01f80200000000b2000001492261635f73773d312c64635f73773d302c70765f73773d302c"
+                "677269645f73773d302c736f633d3835229226")
+    # app read response (16 registers): start register not echoed, [10]=0x00
+    FP_READ = "01f80f00000000c5000000032000000000000100000000000500000000000000000000000000000000000407e196d4"
+
+    @staticmethod
+    def fp_report(start, values, addr=0x00):
+        """encode_report with the FP modbus address byte."""
+        body = bytes([addr, 0x10]) + struct.pack("!HHB", start, len(values), len(values) * 2)
+        body += struct.pack(f"!{len(values)}H", *values)
+        return (b"\x01\xf8\x01\x6e\x00\x02\x0c\xb2\x00\x00" + body + struct.pack("<H", crc16_modbus(body)))
+
+    def make_hub(self, **over):
+        dev = {"name": "fp", "serial": "2621131505728", "model": "FP", "nut": {"port": 13494}}
+        dev.update(over)
+        return Hub(config.from_dict({"devices": [dev]}))
+
+    def feed(self, hub, payloads, entry=None):
+        for p in payloads:
+            entry = hub.on_publish(entry, "192.168.20.186", self.FP_TOPIC, p)
+        return entry
+
+    def test_real_report_decodes(self):
+        b = decode_report(bytes.fromhex(self.FP_W100))
+        self.assertEqual((b.start, len(b.values)), (100, 112))
+        self.assertEqual(b.values[2], 85)                      # soc
+        self.assertEqual(decode_ascii_swapped(b.values[10:16]), "FP")
+
+    def test_snapshot_matches_ble_ground_truth(self):
+        hub = self.make_hub()
+        e = self.feed(hub, [bytes.fromhex(self.FP_W100), self.fp_report(1314, [1215]), self.fp_report(2011, [1, 0])])
+        self.assertEqual((e.state.reports, e.state.decode_errors), (3, 0))
+        s = hub.snapshot(e)
+        self.assertFalse(s.stale)
+        self.assertEqual(s.charge, 85)
+        self.assertEqual(s.ac_out_w, 270)
+        self.assertEqual(s.grid_in_w, 270)                     # 0xfef2 -> -270 -> +270 W in
+        self.assertAlmostEqual(s.input_voltage, 121.5)
+        self.assertAlmostEqual(s.battery_voltage, 20.0)        # reg 100 = 200, /10 on FP
+        self.assertAlmostEqual(s.load_pct, 15.0)               # 270 W / 1800 W
+        self.assertTrue(s.online)
+        self.assertEqual(s.nut_status, "OL")
+
+    def test_read_response_counted_but_not_applied(self):
+        hub = self.make_hub()
+        e = self.feed(hub, [bytes.fromhex(self.FP_READ)])
+        self.assertEqual((e.state.polls, e.state.reports, e.state.decode_errors), (1, 0, 0))
+        self.assertIsNone(hub.snapshot(e).charge)              # start register unknown -> nothing applied
+
+    def test_grid_sw_event_does_not_force_ob(self):
+        hub = self.make_hub(use_events=False)
+        e = self.feed(hub, [bytes.fromhex(self.FP_W100), self.fp_report(1314, [1215])])
+        self.feed(hub, [bytes.fromhex(self.FP_EVENT)], entry=e)
+        s = hub.snapshot(e)
+        self.assertTrue(s.online)                              # voltage stays authoritative on FP
+        self.assertEqual(s.nut_status, "OL")
+        # ...and a real voltage drop still transfers to battery
+        self.feed(hub, [self.fp_report(1314, [0])], entry=e)
+        self.assertTrue(hub.snapshot(e).on_battery)
+
+    def test_fp_bms_address_byte(self):
+        # the FP also sends battery-stat blocks with modbus address 0x29 (BMS sub-unit, capture-verified)
+        b = decode_report(self.fp_report(6300, list(range(6, 16)), addr=0x29))
+        self.assertEqual(b.start, 6300)
+
+    def test_elite_framing_still_works(self):
+        # address byte 0x01 must keep decoding (regression guard for the framing relaxation)
+        p = bytearray(encode_report(1314, [2301]))
+        body = bytes(p[10:-2])
+        p[-2:] = struct.pack("<H", crc16_modbus(body))
+        self.assertEqual(decode_report(bytes(p)).values, [2301])
 
 
 class ConfigTests(unittest.TestCase):

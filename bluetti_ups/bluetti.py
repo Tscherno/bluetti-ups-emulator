@@ -26,6 +26,11 @@ class DecodeError(ValueError):
     pass
 
 
+# Modbus address byte observed on the wire: 0x01 (Elite V2), 0x00 (FP main reports),
+# 0x29 (FP battery/BMS blocks 6100/6300 - same layout, CRC-checked, capture 2026-12-17).
+ADDR_BYTES = (0x00, 0x01, 0x29)
+
+
 def decode_report(payload: bytes, check_crc: bool = True) -> RegisterBlock:
     """Decode one report payload.
 
@@ -33,7 +38,7 @@ def decode_report(payload: bytes, check_crc: bool = True) -> RegisterBlock:
       0-1  01 F8            header
       2-3  cycle counter    big endian
       4-9  unknown
-      10   01               modbus address
+      10   01 / 00          modbus address (Elite V2: 01, FP: 00)
       11   10               function code (write multiple registers)
       12-13 start register
       14-15 register count
@@ -43,7 +48,7 @@ def decode_report(payload: bytes, check_crc: bool = True) -> RegisterBlock:
     """
     if len(payload) < 19:
         raise DecodeError(f"payload too short ({len(payload)} bytes)")
-    if payload[10] != 0x01 or payload[11] != 0x10:
+    if payload[10] not in ADDR_BYTES or payload[11] != 0x10:
         raise DecodeError(f"unexpected function marker {payload[10:12].hex()}")
     start, count = struct.unpack_from("!HH", payload, 12)
     nbytes = payload[16]
@@ -140,6 +145,8 @@ class Profile:
     eco_ac: int = 2017
     eco_ac_hours: int = 2018
     eco_ac_threshold_w: int = 2019
+    grid_in_signed: bool = False   # FP reports AC input power as inverted int16 (0xfef2 = -270 -> +270 W)
+    battery_v_div: float = 100.0   # Elite V2: 0.01 V per count; FP: 0.1 V (reg 100 = 200 -> 20.0 V, 6S LiFePO4)
     capacity_wh: float = 0.0
     nominal_w: float = 0.0
     verified: bool = False
@@ -151,6 +158,14 @@ PROFILES: dict[str, Profile] = {
     "EL30V2": Profile(capacity_wh=288, nominal_w=600, verified=True),
     "EL100V2": Profile(capacity_wh=1024, nominal_w=1800, verified=True),  # live capture 2026-11-28
     "EL200V2": Profile(capacity_wh=2073.6, nominal_w=2600),
+    # Bluetti FP, from live cloud capture 2026-12-17: registers cross-checked against the BLE
+    # state.json of the same unit (soc 85, ac_in 256 W, 121.1 V, 169.1 h remaining, cells 3.33 V).
+    # NOT yet verified in a real grid outage - line state relies on input voltage, not grid_sw.
+    "FP": Profile(soc=102, time_remaining=104, model_str=110,
+                  dc_out_w=140, ac_out_w=142, pv_in_w=144, grid_in_w=146,
+                  grid_in_signed=True, battery_v_div=10.0, grid_voltage=1314,
+                  ac_on=2011, dc_on=2012, eco_ac=2017, eco_ac_hours=2018,
+                  eco_ac_threshold_w=2019, capacity_wh=920, nominal_w=1800),
 }
 DEFAULT_PROFILE = Profile()
 
