@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import shlex
+import time
 
 from . import __version__
 from .hub import Entry, Hub
@@ -118,10 +119,16 @@ class NutServer:
         except (asyncio.TimeoutError, ConnectionError):
             pass
         finally:
-            if sess["login"] in self.logins:
-                self.logins[sess["login"]] -= 1
+            self.session_closed(sess)
             writer.close()
             log.debug("NUT client %s disconnected", ip)
+
+    def session_closed(self, sess: dict) -> None:
+        name = sess["login"]
+        if name in self.logins:
+            self.logins[name] -= 1
+            if self.logins[name] == 0:
+                self.by_name[name].tracker.nut_idle_since = time.time()
 
     def _name(self, requested: str) -> str | None:
         """Map a requested UPS name to a configured one. A port that serves exactly one device accepts any
@@ -180,6 +187,7 @@ class NutServer:
                     return "ERR ALREADY-LOGGED-IN\n", False
                 sess["login"] = name
                 self.logins[name] += 1
+                self.by_name[name].tracker.nut_idle_since = None
                 return "OK\n", False
             return ("OK MASTER-GRANTED\n" if cmd == "MASTER" else "OK PRIMARY-GRANTED\n"), False
         if cmd == "FSD":
@@ -190,6 +198,8 @@ class NutServer:
                 return "ERR ACCESS-DENIED\n", False
             entry = self.by_name[name]
             entry.tracker.fsd = True
+            if self.logins[name] == 0 and entry.tracker.nut_idle_since is None:
+                entry.tracker.nut_idle_since = time.time()  # set without a login: nobody will log out
             log.warning("%s: forced shutdown (FSD) set by NUT client", entry.config.name)
             return "OK FSD-SET\n", False
         if cmd == "LIST":
