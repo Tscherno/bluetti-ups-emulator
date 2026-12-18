@@ -180,6 +180,8 @@ def age(entry, seconds):
     st.reg_time = {k: v - seconds for k, v in st.reg_time.items()}
     st.events = {k: (v, t - seconds) for k, (v, t) in st.events.items()}
     entry.tracker.last_good_time -= seconds
+    if entry.tracker.nut_idle_since is not None:
+        entry.tracker.nut_idle_since -= seconds
 
 
 class StaleHandlingTests(unittest.TestCase):
@@ -301,6 +303,53 @@ class NutTests(unittest.TestCase):
         self.assertEqual(self.q("FSD ups"), "OK FSD-SET\n")
         self.assertTrue(self.q("GET VAR ups ups.status").startswith('VAR ups ups.status "FSD OB'))
         self.assertEqual(self.srv.handle("LOGOUT", self.sess), ("OK Goodbye\n", True))
+
+    def _client(self):
+        sess = {"user": None, "password": None, "login": None}
+        self.assertEqual(self.srv.handle("LOGIN ups", sess)[0], "OK\n")
+        return sess
+
+    def test_fsd_cleared_when_online_and_no_clients(self):
+        e = feed(self.hub, el30_registers(soc=90))
+        primary, secondary = self._client(), self._client()
+        self.assertEqual(self.srv.handle("FSD ups", primary)[0], "OK FSD-SET\n")
+        self.srv.session_closed(secondary)
+        self.srv.session_closed(primary)
+        self.assertEqual(self.hub.snapshot(e).nut_status, "FSD OL")    # still shown to slow pollers
+        age(e, 60)
+        feed(self.hub, el30_registers(soc=90))
+        self.assertEqual(self.hub.snapshot(e).nut_status, "FSD OL")
+        age(e, 61)
+        feed(self.hub, el30_registers(soc=90))
+        self.assertEqual(self.hub.snapshot(e).nut_status, "OL")        # nodes can boot again
+
+    def test_fsd_kept_while_a_client_is_logged_in(self):
+        e = feed(self.hub, el30_registers(soc=90))
+        primary, secondary = self._client(), self._client()
+        self.srv.handle("FSD ups", primary)
+        self.srv.session_closed(primary)
+        age(e, 150)                                                    # > 120 s, data still fresh
+        feed(self.hub, el30_registers(soc=90))
+        self.assertIn("FSD", self.hub.snapshot(e).nut_status)          # secondary has not shut down yet
+
+    def test_fsd_kept_on_battery(self):
+        e = feed(self.hub, el30_registers(soc=90, volts=0))
+        primary = self._client()
+        self.srv.handle("FSD ups", primary)
+        self.srv.session_closed(primary)
+        age(e, 300)
+        feed(self.hub, el30_registers(soc=90, volts=0))
+        self.assertTrue(self.hub.snapshot(e).nut_status.startswith("FSD OB"))
+        age(e, 30)
+        feed(self.hub, el30_registers(soc=90))                         # power back: cleared as before
+        self.assertEqual(self.hub.snapshot(e).nut_status, "OL")
+
+    def test_fsd_without_login_is_cleared_too(self):
+        e = feed(self.hub, el30_registers(soc=90))
+        self.srv.handle("FSD ups", self.sess)
+        age(e, 121)
+        feed(self.hub, el30_registers(soc=90))
+        self.assertEqual(self.hub.snapshot(e).nut_status, "OL")
 
     def test_unknown_name_with_two_devices(self):
         hub = Hub(config.from_dict({"devices": [

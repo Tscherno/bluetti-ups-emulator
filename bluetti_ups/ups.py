@@ -11,6 +11,12 @@ from .config import Config, DeviceConfig
 
 log = logging.getLogger(__name__)
 
+# A real UPS cuts its output after FSD, which restarts the driver and clears the flag. A BLUETTI never does,
+# so after an FSD while on line power (e.g. `upsmon -c fsd` as a test) the flag would stay until the emulator
+# restarts and shut the clients down again as soon as they boot. Clear it once the device is on line power
+# and no NUT client has been logged in for this long (long enough for pollers like apcupsd to see it).
+FSD_IDLE_CLEAR_SECONDS = 120.0
+
 
 @dataclass
 class UpsSnapshot:
@@ -83,6 +89,7 @@ class UpsTracker:
     cumulative_on_battery_s: float = 0.0
     last_transfer_off: float | None = None
     fsd: bool = False
+    nut_idle_since: float | None = None  # last NUT login of this device ended (not persisted)
     last_good: UpsSnapshot | None = None
     last_good_time: float = 0.0
 
@@ -103,6 +110,13 @@ class UpsTracker:
         if d.get("last_good"):
             known = UpsSnapshot.__dataclass_fields__
             self.last_good = UpsSnapshot(**{k: v for k, v in d["last_good"].items() if k in known})
+
+    def clear_stale_fsd(self, on_battery: bool, now: float, name: str = "") -> None:
+        if (self.fsd and not on_battery and self.nut_idle_since is not None
+                and now - self.nut_idle_since >= FSD_IDLE_CLEAR_SECONDS):
+            self.fsd = False
+            log.warning("%s: FSD cleared - on line power and no NUT client logged in for %d s",
+                        name, now - self.nut_idle_since)
 
     def update(self, on_battery: bool, now: float, name: str = "") -> None:
         if on_battery and self.on_battery_since is None:
@@ -211,6 +225,7 @@ def build_snapshot(cfg: Config, dev: DeviceConfig, state: DeviceState | None, tr
     snap.low_battery = snap.on_battery and (low_by_charge or low_by_time)
 
     tracker.update(snap.on_battery, now, dev.name)
+    tracker.clear_stale_fsd(snap.on_battery, now, dev.name)
     _fill_tracker(snap, tracker, now)
     tracker.remember(snap, now)
     return snap
