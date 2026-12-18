@@ -151,9 +151,30 @@ class ObservedFormatTests(unittest.TestCase):
         time.sleep(0.01)
         hub.on_publish(e, "10.0.0.5", TOPIC, encode_event({"grid_sw": 1}))
         self.assertFalse(hub.snapshot(e).on_battery)
-        time.sleep(0.01)
-        feed(hub, el30_registers(volts=0))          # newer register report wins again
+        age(e, 15)
+        feed(hub, el30_registers(volts=0))          # register report from a later cycle wins again
         self.assertTrue(hub.snapshot(e).on_battery)
+
+    def test_stale_voltage_right_after_event_does_not_flip(self):
+        # captured on an EL30V2: grid_sw=0 arrives just before the 1300.. block of the running cycle,
+        # which still carries the pre-outage voltage (and vice versa when power comes back)
+        hub = make_hub()
+        e = feed(hub, el30_registers(soc=90, volts=2256))
+        self.assertEqual(hub.snapshot(e).nut_status, "OL")
+        transfers = e.tracker.transfers
+        age(e, 20)
+        hub.on_publish(e, "10.0.0.5", TOPIC, encode_event({"ac_sw": 1, "grid_sw": 0}))
+        hub.on_publish(e, "10.0.0.5", TOPIC, encode_report(1314, [2256]))
+        self.assertEqual(hub.snapshot(e).nut_status, "OB DISCHRG")
+        self.assertEqual(e.tracker.transfers, transfers + 1)
+        age(e, 30)
+        feed(hub, [encode_report(1314, [0])])      # next cycle confirms the outage
+        self.assertTrue(hub.snapshot(e).on_battery)
+        age(e, 20)
+        hub.on_publish(e, "10.0.0.5", TOPIC, encode_event({"grid_sw": 1}))
+        hub.on_publish(e, "10.0.0.5", TOPIC, encode_report(1314, [0]))
+        self.assertFalse(hub.snapshot(e).on_battery)
+        self.assertEqual(e.tracker.transfers, transfers + 1)   # one outage, no flapping
 
     def test_poll_response_updates_registers(self):
         hub = make_hub()
