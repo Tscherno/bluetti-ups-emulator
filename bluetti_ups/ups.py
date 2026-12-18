@@ -11,6 +11,12 @@ from .config import Config, DeviceConfig
 
 log = logging.getLogger(__name__)
 
+# A report cycle is sent as ~20 register blocks over ~10 s, and the grid voltage block (1300..1330) arrives
+# ~2 s into it with values sampled before the cycle started. A grid_sw event that lands in that window is
+# followed by a voltage block that still shows the old state, so the voltage must only overrule an event
+# once it comes from a later cycle.
+EVENT_HOLD_SECONDS = 10.0
+
 
 @dataclass
 class UpsSnapshot:
@@ -165,8 +171,8 @@ def build_snapshot(cfg: Config, dev: DeviceConfig, state: DeviceState | None, tr
     snap.battery_voltage = bv / 100.0 if bv else None
     snap.battery_current = ba / 10.0 if ba is not None else None
 
-    # --- line state: voltage is authoritative, grid power is the fallback; a newer grid_sw event
-    # (sent instantly, registers only every 30 s) overrides both
+    # --- line state: voltage is authoritative, grid power is the fallback; a grid_sw event (sent
+    # instantly, registers only every 30 s) overrides both until registers from a later cycle arrive
     if snap.input_voltage is not None:
         snap.online = snap.input_voltage >= float(s(dev, "online_min_voltage"))
     elif snap.grid_in_w is not None:
@@ -174,7 +180,7 @@ def build_snapshot(cfg: Config, dev: DeviceConfig, state: DeviceState | None, tr
     ev = state.event("grid_sw") if s(dev, "use_events") else None
     if ev is not None and now - ev[1] <= stale_after:
         reg_t = state.reg_time.get(prof.grid_voltage, 0.0)
-        if ev[1] > reg_t:
+        if ev[1] > reg_t - EVENT_HOLD_SECONDS:
             snap.online = ev[0] != "0"
             if not snap.online:
                 snap.input_voltage = 0.0
