@@ -72,10 +72,23 @@ class Session:
         for t in tasks:
             with contextlib.suppress(BaseException):
                 await t
-        if self.entry:
+        if self._owns_entry():
             self.entry.state.connected = False
             self.entry.state.upstream = "-"
+            del self.b.sessions_by_entry[id(self.entry)]
+        if self.client_id and self.b.sessions_by_client.get(self.client_id) is self:
+            del self.b.sessions_by_client[self.client_id]
         log.info("%s disconnected after %.0fs", self.name, time.time() - self.started)
+
+    def _owns_entry(self) -> bool:
+        """True while this is the latest session of its device, so its state is ours to update."""
+        return self.entry is not None and self.b.sessions_by_entry.get(id(self.entry)) is self
+
+    def _superseded(self) -> bool:
+        """The device has opened a newer session. The client id tells right from its CONNECT, the entry
+        only once it has published something."""
+        return (self.entry is not None and self.b.sessions_by_entry.get(id(self.entry)) not in (None, self)
+                or bool(self.client_id) and self.b.sessions_by_client.get(self.client_id) not in (None, self))
 
     async def _connect_upstream(self) -> bool:
         bc = self.cfg.broker
@@ -99,7 +112,7 @@ class Session:
         if self.up_w:
             self.up_w.close()
         self.up_r = self.up_w = None
-        if self.entry:
+        if self._owns_entry():
             self.entry.state.upstream = "local"
         log.warning("%s: %s - acting as local broker, data keeps flowing", self.name, why)
 
@@ -151,13 +164,16 @@ class Session:
         # The cloud drops the old session when the device opens a new one (MQTT client takeover), and
         # it may drop clients for its own reasons. Mirror that while the cloud is up; only take over
         # as local broker when the cloud is really unreachable.
-        newer = self.entry is not None and self.b.sessions_by_entry.get(id(self.entry)) not in (None, self)
+        newer = self._superseded()
         if newer or not self.parse_ok or not self.cfg.broker.fallback_to_local:
             log.info("%s: %s - closing device session%s", self.name, reason, " (superseded)" if newer else "")
             return await self._close()
         self.upstream_lost = True
         if await self.b.cloud_reachable():
             log.info("%s: %s, cloud still reachable - closing so the device reconnects", self.name, reason)
+            return await self._close()
+        if self._superseded():  # the probe can take seconds, the device may have reconnected meanwhile
+            log.info("%s: %s - closing device session (superseded)", self.name, reason)
             return await self._close()
         self._go_local(reason)
         # answer what the device sent while we were deciding
@@ -190,6 +206,8 @@ class Session:
         for pkt in packets:
             if pkt.type == mqtt.CONNECT:
                 self.client_id = pkt.extra.get("client_id")
+                if self.client_id:
+                    self.b.sessions_by_client[self.client_id] = self
                 log.debug("%s CONNECT client_id=%s user=%s", self.peer_ip, self.client_id,
                           pkt.extra.get("username"))
             elif pkt.type == mqtt.PUBLISH and pkt.topic is not None:
@@ -254,7 +272,8 @@ class Session:
 class Broker:
     def __init__(self, cfg: Config, hub: Hub):
         self.cfg, self.hub = cfg, hub
-        self.sessions_by_entry: dict[int, Session] = {}
+        self.sessions_by_entry: dict[int, Session] = {}   # latest session per device
+        self.sessions_by_client: dict[str, Session] = {}  # latest session per MQTT client id
         self.servers: list[asyncio.base_events.Server] = []
 
     async def start(self) -> None:
