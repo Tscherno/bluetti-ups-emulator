@@ -55,15 +55,15 @@ class FakeCloud:
 
 
 class FakeDevice:
-    def __init__(self, port):
-        self.port = port
+    def __init__(self, port, client_id=b"EL30V22345000111222"):
+        self.port, self.client_id = port, client_id
         self.parser = mqtt.StreamParser()
         self.got: list[mqtt.Packet] = []
         self.pid = 0
 
     async def connect(self):
         self.r, self.w = await asyncio.open_connection("127.0.0.1", self.port)
-        cid = b"EL30V22345000111222"
+        cid = self.client_id
         body = struct.pack("!H", 4) + b"MQTT" + bytes([4, 0x02]) + struct.pack("!H", 60) + struct.pack("!H", len(cid)) + cid
         self.w.write(bytes([0x10]) + mqtt.encode_length(len(body)) + body)
         t = b"SUB/EL30V2/2345000111222"
@@ -189,6 +189,70 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
         data = await asyncio.wait_for(dev.r.read(4096), 5)
         self.assertEqual(data, b"")  # device connection closed, so it reconnects through the proxy
         self.assertNotEqual(self.hub.entries[0].state.upstream, "local")
+        await cloud.kill()
+
+    async def _reconnect(self, client_id, probe):
+        """The device opens a new session while the old one is still open; the cloud then drops the old one.
+
+        The old session must end instead of living on as a local broker."""
+        broker = self.services[0]
+        cloud = FakeCloud()
+        await cloud.start(self.cloud_port)
+        old_dev, new_dev = FakeDevice(self.dev_port), FakeDevice(self.dev_port, client_id)
+        await old_dev.connect()
+        await old_dev.publish_all(el30_registers())
+        await old_dev.read_for(0.3)
+        old = broker.sessions_by_entry[id(self.hub.entries[0])]
+        await new_dev.connect()
+        await new_dev.read_for(0.3)
+
+        async def cloud_reachable():
+            await probe(new_dev)
+            return False  # e.g. the probe timed out
+
+        broker.cloud_reachable = cloud_reachable
+        cloud.writers[0].close()
+        try:
+            await asyncio.wait_for(old.closed.wait(), 2)
+        except asyncio.TimeoutError:
+            self.fail("superseded session was kept open")
+        finally:
+            await new_dev.publish_all(el30_registers())
+            await new_dev.read_for(0.3)
+            await cloud.kill()
+            old_dev.w.close()
+            new_dev.w.close()
+        self.assertFalse(old.local)
+
+    async def test_reconnect_before_first_publish(self):
+        # the new session has only sent CONNECT: it is recognised by its MQTT client id
+        async def probe(_dev):
+            pass
+        await self._reconnect(b"EL30V22345000111222", probe)
+
+    async def test_reconnect_while_probing_cloud(self):
+        # other client id, but it publishes for the same device while the old session probes the cloud
+        async def probe(dev):
+            await dev.publish_all(el30_registers())
+            await dev.read_for(0.3)
+        await self._reconnect(b"other", probe)
+
+    async def test_old_session_end_keeps_new_state(self):
+        broker, entry = self.services[0], self.hub.entries[0]
+        cloud = FakeCloud()
+        await cloud.start(self.cloud_port)
+        old_dev, new_dev = FakeDevice(self.dev_port), FakeDevice(self.dev_port)
+        for dev in (old_dev, new_dev):
+            await dev.connect()
+            await dev.publish_all(el30_registers())
+            await dev.read_for(0.3)
+        old_dev.w.close()
+        await asyncio.sleep(0.2)
+        self.assertEqual((entry.state.connected, entry.state.upstream), (True, "cloud"))
+        new_dev.w.close()  # the last session does reset it
+        await asyncio.sleep(0.2)
+        self.assertEqual((entry.state.connected, entry.state.upstream), (False, "-"))
+        self.assertEqual((broker.sessions_by_entry, broker.sessions_by_client), ({}, {}))
         await cloud.kill()
 
     async def test_cloud_unreachable_from_start(self):
